@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Total Summary</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <div class="header">
+    <h2>📊 Monthly Summary</h2>
+    <button onclick="logout()" class="logout">Logout</button>
+  </div>
+
+  <!-- Summary Cards -->
+  <div class="cards">
+    <div class="mini-card income-card">
+      <p>Income</p>
+      <h3 id="monthIncome">Rs 0</h3>
+    </div>
+
+    <div class="mini-card expense-card">
+      <p>Expenses</p>
+      <h3 id="monthExpense">Rs 0</h3>
+    </div>
+  </div>
+
+  <!-- Budget Utilization -->
+  <div class="card">
+    <h3>Budget Utilization</h3>
+    <div class="progress">
+      <div class="progress-fill" id="budgetProgress" style="width: 0%"></div>
+    </div>
+    <div style="display: flex; justify-content: space-between; font-size: 14px; margin-top: 10px;">
+      <span id="budgetUsed">Rs 0 / Rs 0</span>
+      <span id="budgetPercent">0%</span>
+    </div>
+  </div>
+
+  <!-- Monthly Breakdown -->
+  <div class="card">
+    <h3>Monthly Breakdown</h3>
+    <div class="category-list" id="breakdownList"></div>
+  </div>
+
+  <!-- Piee Chart -->
+  <div class="card">
+    <h3>Expense Distribution</h3>
+    <div class="chart-container" style="height: 300px;">
+      <canvas id="pieChart"></canvas>
+    </div>
+  </div>
+
+</div>
+
+<!-- Bottom Navigation -->
+<div class="bottom-nav">
+  <div class="nav-item" onclick="goPage('index.html')">
+    <span>🏠</span>
+    <p>Home</p>
+  </div>
+
+  <div class="nav-item" onclick="goPage('expenses.html')">
+    <span>💸</span>
+    <p>Expenses</p>
+  </div>
+
+  <div class="nav-item active" onclick="goPage('total.html')">
+    <span>📊</span>
+    <p>Total</p>
+  </div>
+
+  <div class="nav-item" onclick="goPage('analytics.html')">
+    <span>📈</span>
+    <p>Analytics</p>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="script.js"></script>
+
+<script>
+
+function logout() {
+  localStorage.removeItem("user");
+  window.location.href = "login.html";
+}
+
+function goPage(page) {
+  window.location.href = page;
+}
+
+function getTransactions() {
+  return JSON.parse(localStorage.getItem("transactions")) || [];
+}
+
+function getBudgets() {
+  return JSON.parse(localStorage.getItem("budgets")) || {};
+}
+
+const CATEGORIES = ['Food', 'Transport', 'Shopping', 'Entertainment', 'Utilities', 'Health', 'Other'];
+
+function renderTotal() {
+  const transactions = getTransactions();
+  
+  // Get current month
+  const today = new Date();
+  const currentMonth = today.toISOString().slice(0, 7);
+  const monthTransactions = transactions.filter(t => t.date?.startsWith(currentMonth));
+
+  // Calclate totals
+  const monthIncome = monthTransactions.filter(t => t.amount > 0).reduce((sum, t) => sum + t.amount, 0);
+  const monthExpense = Math.abs(monthTransactions.filter(t => t.amount < 0).reduce((sum, t) => sum + t.amount, 0));
+  const totalBudget = Object.values(getBudgets()).reduce((sum, b) => sum + (b || 0), 0) || 5000 * CATEGORIES.length;
+  const budgetPercent = (monthExpense / totalBudget) * 100;
+
+  document.getElementById('monthIncome').textContent = 'Rs ' + monthIncome.toFixed(0);
+  document.getElementById('monthExpense').textContent = 'Rs ' + monthExpense.toFixed(0);
+  document.getElementById('budgetUsed').textContent = `Rs ${monthExpense.toFixed(0)} / Rs ${totalBudget.toFixed(0)}`;
+  document.getElementById('budgetPercent').textContent = budgetPercent.toFixed(1) + '%';
+  
+  const progressEl = document.getElementById('budgetProgress');
+  progressEl.style.width = Math.min(budgetPercent, 100) + '%';
+  if (budgetPercent > 100) progressEl.classList.add('danger');
+  else if (budgetPercent > 80) progressEl.classList.add('warning');
+
+  // Category breakdown
+  let breakdownHtml = '';
+  CATEGORIES.forEach(cat => {
+    const catTransactions = monthTransactions.filter(t => t.category === cat && t.amount < 0);
+    const spent = Math.abs(catTransactions.reduce((sum, t) => sum + t.amount, 0));
+    const budget = getBudgets()[cat] || 5000;
+    
+    if (spent > 0 || budget > 0) {
+      breakdownHtml += `
+        <div class="category-item">
+          <span>${cat}</span>
+          <strong>${spent.toFixed(0)} / ${budget.toFixed(0)}</strong>
+        </div>
+      `;
+    }
+  });
+  document.getElementById('breakdownList').innerHTML = breakdownHtml;
+
+  // Pie chart
+  const categoryData = {};
+  const categoryColors = ['#667eea', '#764ba2', '#f093fb', '#4facfe', '#43e97b', '#fa709a', '#fee140'];
+  
+  CATEGORIES.forEach((cat, idx) => {
+    const catTransactions = monthTransactions.filter(t => t.category === cat && t.amount < 0);
+    const spent = Math.abs(catTransactions.reduce((sum, t) => sum + t.amount, 0));
+    if (spent > 0) categoryData[cat] = spent;
+  });
+
+  const ctx = document.getElementById('pieChart');
+  if (ctx && Object.keys(categoryData).length > 0) {
+    new Chart(ctx, {
+      type: 'pie',
+      data: {
+        labels: Object.keys(categoryData),
+        datasets: [{
+          data: Object.values(categoryData),
+          backgroundColor: categoryColors,
+          borderColor: '#fff',
+          borderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: '#636e72' } }
+        }
+      }
+    });
+  }
+}
+
+renderTotal();
+
+</script>
+
+</body>
+</html>

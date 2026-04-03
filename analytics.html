@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Analytics</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <div class="header">
+    <h2>📈 Analytics & Insights</h2>
+    <button onclick="logout()" class="logout">Logout</button>
+  </div>
+
+  <!-- Summary Cards -->
+  <div class="cards">
+    <div class="mini-card income-card">
+      <p>Total Income</p>
+      <h3 id="totalIncome">Rs 0</h3>
+    </div>
+
+    <div class="mini-card expense-card">
+      <p>Total Expenses</p>
+      <h3 id="totalExpense">Rs 0</h3>
+    </div>
+  </div>
+
+  <!-- Expense Breakdown Chart -->
+  <div class="card">
+    <h3>Expense Breakdown by Category</h3>
+    <div class="chart-container" style="height: 350px;">
+      <canvas id="categoryChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Monthly Trend -->
+  <div class="card">
+    <h3>Monthly Trend (Last 6 Months)</h3>
+    <div class="chart-container" style="height: 300px;">
+      <canvas id="trendChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Top Transactions -->
+  <div class="card">
+    <h3>🔝 Top 5 Expenses</h3>
+    <div class="category-list" id="topExpenses"></div>
+  </div>
+
+</div>
+
+<!-- Bottom Navigation -->
+<div class="bottom-nav">
+  <div class="nav-item" onclick="goPage('index.html')">
+    <span>🏠</span>
+    <p>Home</p>
+  </div>
+
+  <div class="nav-item" onclick="goPage('expenses.html')">
+    <span>💸</span>
+    <p>Expenses</p>
+  </div>
+
+  <div class="nav-item" onclick="goPage('total.html')">
+    <span>📊</span>
+    <p>Total</p>
+  </div>
+
+  <div class="nav-item active" onclick="goPage('analytics.html')">
+    <span>📈</span>
+    <p>Analytics</p>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="script.js"></script>
+
+<script>
+
+function logout() {
+  localStorage.removeItem("user");
+  window.location.href = "login.html";
+}
+
+function goPage(page) {
+  window.location.href = page;
+}
+
+function getTransactions() {
+  return JSON.parse(localStorage.getItem("transactions")) || [];
+}
+
+const CATEGORIES = ['Food', 'Transport', 'Shopping', 'Entertainment', 'Utilities', 'Health', 'Other'];
+
+function renderAnalytics() {
+  const transactions = getTransactions();
+
+  // Summary
+  const totalIncome = transactions.filter(t => t.amount > 0).reduce((sum, t) => sum + t.amount, 0);
+  const totalExpense = Math.abs(transactions.filter(t => t.amount < 0).reduce((sum, t) => sum + t.amount, 0));
+
+  document.getElementById('totalIncome').textContent = 'Rs ' + totalIncome.toFixed(0);
+  document.getElementById('totalExpense').textContent = 'Rs ' + totalExpense.toFixed(0);
+
+  // Category breakdown
+  const categoryData = {};
+  const categoryColors = ['#667eea', '#764ba2', '#f093fb', '#4facfe', '#43e97b', '#fa709a', '#fee140'];
+  
+  CATEGORIES.forEach((cat, idx) => {
+    const catTransactions = transactions.filter(t => t.category === cat && t.amount < 0);
+    const spent = Math.abs(catTransactions.reduce((sum, t) => sum + t.amount, 0));
+    if (spent > 0) {
+      categoryData[cat] = spent;
+    }
+  });
+
+  // Pie chart
+  const ctx = document.getElementById('categoryChart')?.getContext('2d');
+  if (ctx) {
+    new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: Object.keys(categoryData),
+        datasets: [{
+          data: Object.values(categoryData),
+          backgroundColor: categoryColors,
+          borderColor: '#fff',
+          borderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: '#636e72' } }
+        }
+      }
+    });
+  }
+
+  // Monthly trend
+  const months = [];
+  const monthData = [];
+  const today = new Date();
+
+  for (let i = 5; i >= 0; i--) {
+    const date = new Date(today.getFullYear(), today.getMonth() - i, 1);
+    const monthName = date.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
+    months.push(monthName);
+
+    const monthTransactions = transactions.filter(t => {
+      const tDate = new Date(t.date);
+      return tDate.getFullYear() === date.getFullYear() && tDate.getMonth() === date.getMonth();
+    });
+
+    const monthExpenses = Math.abs(monthTransactions.filter(t => t.amount < 0).reduce((sum, t) => sum + t.amount, 0));
+    monthData.push(monthExpenses);
+  }
+
+  const trendCtx = document.getElementById('trendChart')?.getContext('2d');
+  if (trendCtx) {
+    new Chart(trendCtx, {
+      type: 'line',
+      data: {
+        labels: months,
+        datasets: [{
+          label: 'Expenses',
+          data: monthData,
+          borderColor: '#667eea',
+          backgroundColor: 'rgba(102, 126, 234, 0.1)',
+          borderWidth: 3,
+          fill: true,
+          tension: 0.4
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: '#636e72' } }
+        },
+        scales: {
+          y: { ticks: { color: '#636e72' }, grid: { color: '#f0f0f0' } },
+          x: { ticks: { color: '#636e72' }, grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  // Top expenses
+  const sortedTransactions = transactions.filter(t => t.amount < 0).sort((a, b) => a.amount - b.amount);
+  let topHtml = '';
+  sortedTransactions.slice(0, 5).forEach(t => {
+    topHtml += `
+      <div class="category-item">
+        <span>${t.desc} • ${t.category}</span>
+        <strong style="color: #ee5a6f;">Rs ${Math.abs(t.amount).toFixed(2)}</strong>
+      </div>
+    `;
+  });
+  document.getElementById('topExpenses').innerHTML = topHtml || '<p>No expenses yet</p>';
+}
+
+renderAnalytics();
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Expenses by Category</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <div class="header">
+    <h2>💸 Expenses by Category</h2>
+    <button onclick="logout()" class="logout">Logout</button>
+  </div>
+
+  <!-- Category Cards -->
+  <div class="cards" id="categoryCards">
+    <!-- Generated dynamically -->
+  </div>
+
+  <!-- Category Details -->
+  <div class="card">
+    <h3>Monthly Summary</h3>
+    <div class="category-list" id="categoryList">
+      <!-- Generated dynamically -->
+    </div>
+  </div>
+
+  <!-- Date Filter -->
+  <div class="card">
+    <h3>Filter by Date</h3>
+    <input type="month" id="monthFilter" value="2026-04">
+    <button onclick="filterByMonth()" style="width: 100%; padding: 10px; margin-top: 10px; border: none; background: linear-gradient(135deg, #667eea, #764ba2); color: white; border-radius: 10px; cursor: pointer;">Filter</button>
+  </div>
+
+  <!-- Expense List -->
+  <div class="transactions" id="expenseList">
+    <h3>Expenses List</h3>
+  </div>
+
+</div>
+
+<!-- Bottom Navigation -->
+<div class="bottom-nav">
+  <div class="nav-item" onclick="goPage('index.html')">
+    <span>🏠</span>
+    <p>Home</p>
+  </div>
+
+  <div class="nav-item active" onclick="goPage('expenses.html')">
+    <span>💸</span>
+    <p>Expenses</p>
+  </div>
+
+  <div class="nav-item" onclick="goPage('total.html')">
+    <span>📊</span>
+    <p>Total</p>
+  </div>
+
+  <div class="nav-item" onclick="goPage('analytics.html')">
+    <span>📈</span>
+    <p>Analytics</p>
+  </div>
+</div>
+
+<script src="script.js"></script>
+<script>
+
+// Get or initialize data
+function getTransactions() {
+  return JSON.parse(localStorage.getItem("transactions")) || [];
+}
+
+const CATEGORIES = ['Food', 'Transport', 'Shopping', 'Entertainment', 'Utilities', 'Health', 'Other'];
+
+function renderExpenses(monthFilter = null) {
+  const transactions = getTransactions();
+  
+  // Filter by month if provided
+  let filtered = transactions;
+  if (monthFilter) {
+    filtered = transactions.filter(t => t.date?.startsWith(monthFilter));
+  } else {
+    // Current month
+    const today = new Date();
+    const currentMonth = today.toISOString().slice(0, 7);
+    filtered = transactions.filter(t => t.date?.startsWith(currentMonth));
+  }
+
+  // Category breakdown
+  const categoryData = {};
+  CATEGORIES.forEach(cat => {
+    const catTransactions = filtered.filter(t => t.category === cat && t.amount < 0);
+    const spent = Math.abs(catTransactions.reduce((sum, t) => sum + t.amount, 0));
+    categoryData[cat] = spent;
+  });
+
+  // Render category cards
+  let cardsHtml = '';
+  Object.entries(categoryData).forEach(([cat, amount]) => {
+    if (amount > 0) {
+      cardsHtml += `
+        <div class="mini-card expense-card">
+          <p>${cat}</p>
+          <h3>Rs ${amount.toFixed(0)}</h3>
+        </div>
+      `;
+    }
+  });
+  document.getElementById('categoryCards').innerHTML = cardsHtml || '<p style="grid-column: 1/-1;">No expenses this month</p>';
+
+  // Render category list
+  let listHtml = '';
+  Object.entries(categoryData).forEach(([cat, amount]) => {
+    if (amount > 0) {
+      listHtml += `
+        <div class="category-item">
+          <span>${cat}</span>
+          <strong>Rs ${amount.toFixed(2)}</strong>
+        </div>
+      `;
+    }
+  });
+  document.getElementById('categoryList').innerHTML = listHtml || '<p>No expenses this month</p>';
+
+  // Render expense list
+  let listContainer = document.getElementById('expenseList');
+  listContainer.innerHTML = '<h3>Expenses List</h3>';
+
+  const expenseTransactions = filtered.filter(t => t.amount < 0).sort((a, b) => new Date(b.date) - new Date(a.date));
+  
+  if (expenseTransactions.length === 0) {
+    listContainer.innerHTML += '<div class="empty-state"><p>No expenses found</p></div>';
+    return;
+  }
+
+  expenseTransactions.forEach(t => {
+    const div = document.createElement('div');
+    div.className = 'item';
+    div.innerHTML = `
+      <div class="item-left">
+        <span>${t.desc}</span>
+        <span class="item-category">${t.category} • ${t.date}</span>
+      </div>
+      <span class="expense">- Rs ${Math.abs(t.amount).toFixed(2)}</span>
+    `;
+    listContainer.appendChild(div);
+  });
+}
+
+function filterByMonth() {
+  const month = document.getElementById('monthFilter').value;
+  renderExpenses(month);
+}
+
+// Initial render
+renderExpenses();
+
+</script>
+
+</body>
+</html>
